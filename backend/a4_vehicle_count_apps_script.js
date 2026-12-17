@@ -26,47 +26,61 @@ const DATA_SHEET_NAME = "a4-vehicle-counts";
 const SUMMARY_SHEET_NAME = "Summary";
 const HOURLY_SHEET_NAME = "Hourly";
 
-// Vehicle types: [sheet header, record field, group]. Same order as the app.
+// Version of this script, shown in the "backend is running" reply: bump it on every change.
+const SCRIPT_VERSION = 2;
+
+// Vehicle types: [sheet header, record field, group]. Same order as the app:
+// the 11 classes of the count sheet (code 1 - 9, B, T).
 const TYPE_COLUMNS = [
-  ["Motorcycle", "motorcycle", "P"],
-  ["3-Wheeler", "threeWheeler", "P"],
-  ["Taxi", "taxi", "P"],
-  ["Car / Jeep", "carJeep", "P"],
-  ["Passenger Van", "passengerVan", "P"],
-  ["Office Van", "officeVan", "P"],
-  ["School Van", "schoolVan", "P"],
-  ["Minibus", "minibus", "P"],
-  ["Large Bus", "largeBus", "P"],
-  ["Delivery Van", "deliveryVan", "F"],
-  ["Light Truck (2 axles / 4 wheels)", "lightTruck", "F"],
-  ["Medium Truck (2 axles / 6 wheels)", "mediumTruck", "F"],
-  ["Large Truck (2 axles / 6 wheels)", "largeTruck", "F"],
-  ["Heavy Vehicle (3 axles / 10 wheels)", "heavyVehicle", "F"],
-  ["Container with Trailer (3 axles / 20 ft)", "container20", "F"],
-  ["Container with Trailer (multi-axle / 40 ft)", "container40", "F"],
-  ["Other Freight", "otherFreight", "F"]
+  ["1 Bicycle", "bicycle", "P"],
+  ["2 Motor Cycle", "motorcycle", "P"],
+  ["3 Three Wheeler", "threeWheeler", "P"],
+  ["4 Car / SUV / Double Cab", "carSuv", "P"],
+  ["5 Vans", "vans", "P"],
+  ["6 Light Truck", "lightTruck", "F"],
+  ["7 Medium Truck", "mediumTruck", "F"],
+  ["8 Heavy / Container", "heavyContainer", "F"],
+  ["9 Medium Buses", "mediumBus", "P"],
+  ["B Large Buses", "largeBus", "P"],
+  ["T Tractors / Machinery", "tractor", "F"]
 ];
 
+// The 17 types of the first version of the app. Intervals counted with it that
+// reach the script later (still on a phone) go to their own tab, unchanged.
+const OLD_DATA_SHEET_NAME = "a4-vehicle-counts (17 types)";
+const OLD_TYPE_COLUMNS = [
+  ["Motorcycle", "motorcycle"], ["3-Wheeler", "threeWheeler"], ["Taxi", "taxi"], ["Car / Jeep", "carJeep"],
+  ["Passenger Van", "passengerVan"], ["Office Van", "officeVan"], ["School Van", "schoolVan"], ["Minibus", "minibus"],
+  ["Large Bus", "largeBus"], ["Delivery Van", "deliveryVan"], ["Light Truck (2 axles / 4 wheels)", "lightTruck"],
+  ["Medium Truck (2 axles / 6 wheels)", "mediumTruck"], ["Large Truck (2 axles / 6 wheels)", "largeTruck"],
+  ["Heavy Vehicle (3 axles / 10 wheels)", "heavyVehicle"], ["Container with Trailer (3 axles / 20 ft)", "container20"],
+  ["Container with Trailer (multi-axle / 40 ft)", "container40"], ["Other Freight", "otherFreight"]
+];
+const isOldRecord = function (item) { return item.taxi !== undefined || item.carJeep !== undefined; };
+
 // [sheet header, record field, type]
-const COLUMNS = [
-  ["Enumerator", "name", "text"],
-  ["Location", "location", "text"],
-  ["Date", "date", "text"],
-  ["From", "fromTime", "text"],
-  ["To", "toTime", "text"],
-  ["Interval (min)", "intervalMinutes", "num"],
-  ["Direction", "direction", "text"]
-].concat(TYPE_COLUMNS.map(function (t) { return [t[0], t[1], "num"]; }))
- .concat([
-  ["Passenger Total", "passengerTotal", "num"],
-  ["Freight Total", "freightTotal", "num"],
-  ["Total", "total", "num"],
-  ["Notes", "notes", "long"],
-  ["Saved At", "savedAt", "text"],
-  ["EventID", "eventId", "text"]
-]);
+function makeColumns(types) {
+  return [
+    ["Enumerator", "name", "text"],
+    ["Location", "location", "text"],
+    ["Date", "date", "text"],
+    ["From", "fromTime", "text"],
+    ["To", "toTime", "text"],
+    ["Interval (min)", "intervalMinutes", "num"],
+    ["Direction", "direction", "text"]
+  ].concat(types.map(function (t) { return [t[0], t[1], "num"]; }))
+   .concat([
+    ["Passenger Total", "passengerTotal", "num"],
+    ["Freight Total", "freightTotal", "num"],
+    ["Total", "total", "num"],
+    ["Notes", "notes", "long"],
+    ["Saved At", "savedAt", "text"],
+    ["EventID", "eventId", "text"]
+  ]);
+}
+const COLUMNS = makeColumns(TYPE_COLUMNS);
+const OLD_COLUMNS = makeColumns(OLD_TYPE_COLUMNS);
 const HEADERS = COLUMNS.map(function (c) { return c[0]; });
-const EVENT_ID_COL = HEADERS.indexOf("EventID") + 1; // 1-based
 
 const MAX_BATCH_SIZE = 200;
 const GLOBAL_RATE_LIMIT_PER_MIN = 300;
@@ -91,8 +105,10 @@ function handleRequest(e) {
     for (const key in params) data[key] = params[key];
 
     const action = data.action;
-    if (action === "submit_a4_vehcount_v1") return handleSubmitBatch(data);
-    if (!action) return responseJson({ status: "success", message: "A4 vehicle count backend is running." });
+    // v2: the 11 vehicle types. v1 (the first app version) is still taken, for
+    // intervals saved on a phone before it updated.
+    if (action === "submit_a4_vehcount_v2" || action === "submit_a4_vehcount_v1") return handleSubmitBatch(data);
+    if (!action) return responseJson({ status: "success", message: "A4 vehicle count backend is running.", version: SCRIPT_VERSION });
     return responseJson({ status: "error", message: "Invalid action" });
   } catch (error) {
     return responseJson({ status: "error", message: error.toString() });
@@ -117,34 +133,38 @@ function handleSubmitBatch(data) {
   }
 
   try {
-    const sheet = getDataSheet();
-    // Idempotency: an eventId already in the sheet is skipped (a batch
-    // re-sent after a lost response is not written twice).
-    const existing = getExistingEventIds(sheet);
-
-    const rows = [];
-    let duplicatesSkipped = 0;
-    for (let i = 0; i < payload.length; i++) {
-      const item = payload[i];
-      if (!item || typeof item !== "object") continue;
-      const id = item.eventId ? String(item.eventId) : "";
-      if (id && existing[id]) { duplicatesSkipped++; continue; }
-      if (id) existing[id] = true;
-      rows.push(toRow(item));
-    }
-
-    if (rows.length) {
-      sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, HEADERS.length).setValues(rows);
-      SpreadsheetApp.flush();
-    }
-    return responseJson({ status: "success", count: rows.length, duplicatesSkipped: duplicatesSkipped });
+    // Intervals in the current layout, and any counted with the old 17 types.
+    const items = payload.filter(function (item) { return item && typeof item === "object"; });
+    const oldItems = items.filter(isOldRecord);
+    const newItems = items.filter(function (item) { return !isOldRecord(item); });
+    let count = 0, duplicatesSkipped = 0;
+    [[newItems, COLUMNS, DATA_SHEET_NAME], [oldItems, OLD_COLUMNS, OLD_DATA_SHEET_NAME]].forEach(function (part) {
+      if (!part[0].length) return;
+      const sheet = getDataSheet(part[2], part[1]);
+      // Idempotency: an eventId already in the sheet is skipped (a batch
+      // re-sent after a lost response is not written twice).
+      const existing = getExistingEventIds(sheet, part[1]);
+      const rows = [];
+      part[0].forEach(function (item) {
+        const id = item.eventId ? String(item.eventId) : "";
+        if (id && existing[id]) { duplicatesSkipped++; return; }
+        if (id) existing[id] = true;
+        rows.push(toRow(item, part[1]));
+      });
+      if (rows.length) {
+        sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, part[1].length).setValues(rows);
+        count += rows.length;
+      }
+    });
+    if (count) SpreadsheetApp.flush();
+    return responseJson({ status: "success", count: count, duplicatesSkipped: duplicatesSkipped });
   } finally {
     lock.releaseLock();
   }
 }
 
-function toRow(item) {
-  return COLUMNS.map(function (c) {
+function toRow(item, columns) {
+  return (columns || COLUMNS).map(function (c) {
     const v = item[c[1]];
     if (c[2] === "num") return num(v);
     return text(v, c[2] === "long" ? 2000 : 300);
@@ -182,38 +202,42 @@ function getSpreadsheet() {
   return ss;
 }
 
-function getDataSheet() {
+function getDataSheet(name, columns) {
+  name = name || DATA_SHEET_NAME;
+  const headers = (columns || COLUMNS).map(function (c) { return c[0]; });
   const ss = getSpreadsheet();
-  let sheet = ss.getSheetByName(DATA_SHEET_NAME);
-  if (sheet && !hasCurrentHeaders(sheet)) {
+  let sheet = ss.getSheetByName(name);
+  if (sheet && !hasCurrentHeaders(sheet, headers)) {
     if (sheet.getLastRow() <= 1) {
       sheet.clear();
     } else {
       // Rows in an older column layout: keep them untouched under a new name.
-      sheet.setName(DATA_SHEET_NAME + " (old " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HHmm") + ")");
+      sheet.setName(name + " (old " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HHmm") + ")");
       sheet = null;
     }
   }
-  if (!sheet) sheet = ss.insertSheet(DATA_SHEET_NAME);
+  if (!sheet) sheet = ss.insertSheet(name);
   if (sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight("bold").setWrap(true);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold").setWrap(true);
     sheet.setFrozenRows(1);
   }
   return sheet;
 }
 
-function hasCurrentHeaders(sheet) {
+function hasCurrentHeaders(sheet, headers) {
+  headers = headers || HEADERS;
   if (sheet.getLastRow() === 0) return true;
-  if (sheet.getLastColumn() !== HEADERS.length) return false;
-  const row = sheet.getRange(1, 1, 1, HEADERS.length).getValues()[0];
-  return row.every(function (v, i) { return String(v) === HEADERS[i]; });
+  if (sheet.getLastColumn() !== headers.length) return false;
+  const row = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+  return row.every(function (v, i) { return String(v) === headers[i]; });
 }
 
-function getExistingEventIds(sheet) {
+function getExistingEventIds(sheet, columns) {
   const seen = {};
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return seen;
-  const values = sheet.getRange(2, EVENT_ID_COL, lastRow - 1, 1).getValues();
+  const eventIdCol = (columns || COLUMNS).map(function (c) { return c[0]; }).indexOf("EventID") + 1; // 1-based
+  const values = sheet.getRange(2, eventIdCol, lastRow - 1, 1).getValues();
   for (let i = 0; i < values.length; i++) {
     if (values[i][0]) seen[String(values[i][0])] = true;
   }

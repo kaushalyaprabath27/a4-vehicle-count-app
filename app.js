@@ -17,7 +17,7 @@
 const CONFIG = Object.assign({ appsScriptUrl: '', locations: [], directions: [] }, window.A4VC_CONFIG || {});
 const PLACEHOLDER_URL = 'YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE';
 const SURVEY_TYPE = 'a4-vehicle-count';
-const SYNC_ACTION = 'submit_a4_vehcount_v1';
+const SYNC_ACTION = 'submit_a4_vehcount_v2'; // v2: the 11 vehicle types of the count sheet
 const BATCH_SIZE = 50;
 const SYNC_INTERVAL_MS = 15000;
 
@@ -31,32 +31,28 @@ const THEME_KEY = 'a4vc_theme';
 
 const TUKTUK_SVG = '<svg class="svg-icon" viewBox="1.8 1.4 28.4 23" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M2.5 13V6.2Q2.5 2 7 2H24.2Q26.4 2 26.7 3.8L27.9 12.4H26.1L25.1 4.3H7.6Q5.3 4.3 5.3 6.6V13Z"/><path d="M3.5 12.6H27.4Q29.7 12.6 29.7 15Q29.7 16.4 28.6 17.6L27.8 18.6H10.77A3.6 3.6 0 0 0 5.23 18.6H4.6Q2.4 18.6 2.4 16.2V13.7Q2.4 12.6 3.5 12.6ZM27.5 14.6a0.85 0.85 0 1 0 1.7 0a0.85 0.85 0 1 0 -1.7 0Z"/><path d="M22.6 12.6L24.6 8.4L25.5 8.8L23.8 12.6Z"/><path d="M5 20.9a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM6.9 20.9a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0ZM24 21.4a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0ZM25.6 21.4a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0Z"/><path d="M26.05 18.4H26.95V20.5H26.05Z"/></svg>';
 
-// Vehicle types, in button order. `id` is the field name sent to the sheet;
-// `sub` is the axle / wheel description shown under the name.
+// Vehicle types, in button order: the 11 classes of the count sheet, with its
+// code (1 – 9, B, T) and colour. `id` is the field name sent to the sheet.
+// The groups only make the passenger and freight totals saved with each interval
+// (tractors / machinery are counted with freight).
 const GROUPS = [
     { id: 'passenger', label: 'Passenger vehicles' },
     { id: 'freight', label: 'Freight vehicles' }
 ];
 const TYPES = [
-    { id: 'motorcycle', group: 'passenger', label: 'Motorcycle', icon: 'fa-motorcycle' },
-    { id: 'threeWheeler', group: 'passenger', label: '3-wheeler', icon: TUKTUK_SVG },
-    { id: 'taxi', group: 'passenger', label: 'Taxi', icon: 'fa-taxi' },
-    { id: 'carJeep', group: 'passenger', label: 'Car / Jeep', icon: 'fa-car-side' },
-    { id: 'passengerVan', group: 'passenger', label: 'Passenger van', icon: 'fa-van-shuttle' },
-    { id: 'officeVan', group: 'passenger', label: 'Office van', icon: 'fa-van-shuttle' },
-    { id: 'schoolVan', group: 'passenger', label: 'School van', icon: 'fa-bus-simple' },
-    { id: 'minibus', group: 'passenger', label: 'Minibus', icon: 'fa-van-shuttle' },
-    { id: 'largeBus', group: 'passenger', label: 'Large bus', icon: 'fa-bus' },
-    { id: 'deliveryVan', group: 'freight', label: 'Delivery van', icon: 'fa-van-shuttle' },
-    { id: 'lightTruck', group: 'freight', label: 'Light truck', sub: '2 axles / 4 wheels', icon: 'fa-truck-pickup' },
-    { id: 'mediumTruck', group: 'freight', label: 'Medium truck', sub: '2 axles / 6 wheels', icon: 'fa-truck' },
-    { id: 'largeTruck', group: 'freight', label: 'Large truck', sub: '2 axles / 6 wheels', icon: 'fa-truck-front' },
-    { id: 'heavyVehicle', group: 'freight', label: 'Heavy vehicle', sub: '3 axles / 10 wheels', icon: 'fa-truck-field' },
-    { id: 'container20', group: 'freight', label: 'Container 20 ft', sub: '3 axles, with trailer', icon: 'fa-truck-moving' },
-    { id: 'container40', group: 'freight', label: 'Container 40 ft', sub: 'Multi-axle, with trailer', icon: 'fa-truck-ramp-box' },
-    { id: 'otherFreight', group: 'freight', label: 'Other freight', sub: 'Write it in Notes', icon: 'fa-ellipsis' }
+    { id: 'bicycle', code: '1', group: 'passenger', label: 'Bicycle', icon: 'fa-bicycle', color: '#dcf5d6' },
+    { id: 'motorcycle', code: '2', group: 'passenger', label: 'Motor Cycle', icon: 'fa-motorcycle', color: '#fff0a6' },
+    { id: 'threeWheeler', code: '3', group: 'passenger', label: 'Three Wheeler', icon: TUKTUK_SVG, color: '#9be59a' },
+    { id: 'carSuv', code: '4', group: 'passenger', label: 'Car / SUV / Double Cab', icon: 'fa-car-side', color: '#ffffff' },
+    { id: 'vans', code: '5', group: 'passenger', label: 'Vans', icon: 'fa-van-shuttle', color: '#a6e3f5' },
+    { id: 'lightTruck', code: '6', group: 'freight', label: 'Light Truck', icon: 'fa-truck-pickup', color: '#ffdf8c' },
+    { id: 'mediumTruck', code: '7', group: 'freight', label: 'Medium Truck', icon: 'fa-truck', color: '#ffc49a' },
+    { id: 'heavyContainer', code: '8', group: 'freight', label: 'Heavy / Container', icon: 'fa-truck-moving', color: '#f59a9a' },
+    { id: 'mediumBus', code: '9', group: 'passenger', label: 'Medium Buses', icon: 'fa-bus-simple', color: '#f6a6f0' },
+    { id: 'largeBus', code: 'B', group: 'passenger', label: 'Large Buses', icon: 'fa-bus', color: '#e6b0f5' },
+    { id: 'tractor', code: 'T', group: 'freight', label: 'Tractors / Machinery', icon: 'fa-tractor', color: '#9cc59a' }
 ];
-const typeName = t => t.sub && !/Notes/.test(t.sub) ? `${t.label} (${t.sub})` : t.label;
+const typeName = t => t.label;
 
 // ---------------------------------------------------------------------
 // Helpers
@@ -127,6 +123,9 @@ function newDraft(prev) {
 }
 if (!draft || !draft.counts) draft = newDraft();
 TYPES.forEach(t => { if (typeof draft.counts[t.id] !== 'number') draft.counts[t.id] = 0; });
+// A draft from before the vehicle types changed: keep only the current types.
+Object.keys(draft.counts).forEach(k => { if (!TYPES.some(t => t.id === k)) delete draft.counts[k]; });
+draft.taps = (draft.taps || []).filter(id => TYPES.some(t => t.id === id));
 
 const screens = { setup: $('screen-setup'), survey: $('screen-survey') };
 function showScreen(name) {
@@ -370,23 +369,23 @@ function rememberDirection(d) {
 }
 
 // ---------------------------------------------------------------------
-// Counters (one grid per group: passenger, freight)
+// Counters (one grid, in the order and colours of the count sheet)
 // ---------------------------------------------------------------------
 const countersEl = $('counters');
 
 function buildCounters() {
     countersEl.innerHTML = '';
-    GROUPS.forEach(g => {
+    [{ id: 'all', label: 'Vehicles' }].forEach(g => {
         const head = el('h2', 'counter-group', `${escapeHtml(g.label)} <span class="group-total" data-group="${g.id}">0</span>`);
         const grid = el('div', 'counter-grid');
         grid.setAttribute('aria-label', g.label);
-        TYPES.filter(t => t.group === g.id).forEach(t => {
+        TYPES.forEach(t => {
             const box = el('div', 'counter');
             box.dataset.type = t.id;
+            box.style.setProperty('--c', t.color);
             const btn = el('button', 'counter-main',
                 iconHtml(t.icon) +
-                `<span class="ctr-label">${escapeHtml(t.label)}</span>` +
-                (t.sub ? `<span class="ctr-sub">${escapeHtml(t.sub)}</span>` : '') +
+                `<span class="ctr-label"><span class="ctr-code">${escapeHtml(t.code)}</span>${escapeHtml(t.label)}</span>` +
                 `<span class="ctr-count">0</span>`);
             btn.type = 'button';
             btn.addEventListener('click', () => {
@@ -431,7 +430,7 @@ function renderCounters() {
         box.querySelector('.counter-main').setAttribute('aria-label', `${typeName(t)}: ${n}. Tap to add one.`);
         box.querySelector('.ctr-minus').disabled = n === 0;
     });
-    GROUPS.forEach(g => { countersEl.querySelector(`.group-total[data-group="${g.id}"]`).textContent = groupTotal(draft.counts, g.id); });
+    countersEl.querySelector('.group-total[data-group="all"]').textContent = intervalTotal();
     $('total-count').textContent = intervalTotal();
 }
 
@@ -545,11 +544,6 @@ $('btn-save').addEventListener('click', async () => {
         return;
     }
     if (intervalMinutes() === 0) { showToast('From and To are the same time', 'error'); return; }
-    if (draft.counts.otherFreight > 0 && !(draft.notes || '').trim()) {
-        showToast('Write the "Other freight" vehicle type in Notes', 'error');
-        notesInput.focus();
-        return;
-    }
     const total = intervalTotal();
     if (total === 0) {
         const ok = await openModal({
