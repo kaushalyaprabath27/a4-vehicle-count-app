@@ -408,6 +408,8 @@ function buildCounters() {
                 const i = draft.taps.lastIndexOf(t.id);
                 if (i >= 0) draft.taps.splice(i, 1);
                 saveDraft();
+                minusSound();
+                vibrate([30, 40, 30]);
                 renderCounters();
             });
             box.append(btn, minus);
@@ -435,6 +437,28 @@ function renderCounters() {
 }
 
 function vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+// A short falling tone when one is taken off a counter (a tap of the minus).
+// Uses the phone's media volume.
+let audioCtx = null;
+function minusSound() {
+    try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = audioCtx || new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(660, t);
+        osc.frequency.exponentialRampToValueAtTime(220, t + 0.18);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.5, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.24);
+    } catch (e) {}
+}
 
 $('btn-undo-tap').addEventListener('click', () => {
     const last = draft.taps.pop();

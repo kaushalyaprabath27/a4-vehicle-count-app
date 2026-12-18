@@ -734,3 +734,44 @@ body.light-theme .counter[style*="--c"] .counter-main { background: var(--c); bo
     .counter-main .ctr-sub { grid-area: sub; font-size: 0.58rem; line-height: 1.1; margin-top: 0; }
     .ctr-minus { width: 26px; height: 26px; top: 3px; right: 3px; font-size: 0.7rem; }
 }
+
+/* The minus is a full-height strip on the right of each counter (easy to hit, never
+   on top of the count). */
+.counter { display: flex; align-items: stretch; }
+.counter .counter-main { flex: 1 1 auto; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; }
+.counter .ctr-minus {
+    position: static;
+    flex: 0 0 46px;
+    width: 46px;
+    height: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0 var(--card-radius) var(--card-radius) 0;
+    border: 2px solid var(--glass-border);
+    background: var(--glass-bg);
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    touch-action: manipulation;
+}
+.counter[style*="--c"] .ctr-minus { border-color: color-mix(in srgb, var(--c) 80%, #64748b); background: color-mix(in srgb, var(--c) 14%, var(--glass-bg)); }
+body.light-theme .counter[style*="--c"] .ctr-minus { border-color: color-mix(in srgb, var(--c) 70%, #475569); background: color-mix(in srgb, var(--c) 50%, #ffffff); color: #0f172a; }
+.counter .ctr-minus:active:not(:disabled) { filter: brightness(0.8); }
+
+/* Portrait phones (the app is used upright): taller counters, 4 rows of 3. */
+@media (max-width: 600px) and (orientation: portrait) {
+    .counter-grid { gap: 6px; }
+    .counter-main { min-height: clamp(66px, 11.5vh, 104px); padding: 4px 4px 4px 7px; gap: 2px 6px; }
+    .counter-main .ctr-icon { font-size: 1.35rem; }
+    .counter-main .svg-icon.ctr-icon { width: 1.75rem; height: 1.4rem; }
+    .counter-main .ctr-count { font-size: 1.65rem; }
+    .counter-main .ctr-count.big { font-size: 1.3rem; }
+    .counter-main .ctr-label { font-size: 0.74rem; }
+    .counter .ctr-minus { flex-basis: 36px; width: 36px; border-width: 1.5px; font-size: 0.95rem; }
+    .counter-main .ctr-label { -webkit-line-clamp: 3; }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+    .counter .ctr-minus { flex-basis: 30px; width: 30px; }
+    .counter-main { padding-left: 5px; }
+    .counter-main .ctr-label { font-size: 0.7rem; }
+}
