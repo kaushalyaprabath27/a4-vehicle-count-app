@@ -735,19 +735,20 @@ body.light-theme .counter[style*="--c"] .counter-main { background: var(--c); bo
     .ctr-minus { width: 26px; height: 26px; top: 3px; right: 3px; font-size: 0.7rem; }
 }
 
-/* The minus is a full-height strip on the right of each counter (easy to hit, never
+/* The minus is a full-height strip on the left of each counter (easy to hit, never
    on top of the count). */
 .counter { display: flex; align-items: stretch; }
-.counter .counter-main { flex: 1 1 auto; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; }
+.counter .counter-main { flex: 1 1 auto; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .counter .ctr-minus {
     position: static;
+    order: -1;
     flex: 0 0 46px;
     width: 46px;
     height: auto;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 0 var(--card-radius) var(--card-radius) 0;
+    border-radius: var(--card-radius) 0 0 var(--card-radius);
     border: 2px solid var(--glass-border);
     background: var(--glass-bg);
     color: var(--text-primary);
@@ -772,6 +773,6 @@ body.light-theme .counter[style*="--c"] .ctr-minus { border-color: color-mix(in 
 }
 @media (max-width: 380px) and (orientation: portrait) {
     .counter .ctr-minus { flex-basis: 30px; width: 30px; }
-    .counter-main { padding-left: 5px; }
+    .counter-main { padding-left: 5px; padding-right: 3px; }
     .counter-main .ctr-label { font-size: 0.7rem; }
 }
